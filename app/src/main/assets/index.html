@@ -108,7 +108,8 @@ button:disabled{opacity:.45;cursor:default}
 .m-simple .transport{gap:8px;flex-wrap:nowrap}
 .m-simple .play{width:46px;height:46px;flex:none}
 .m-simple .time{font-size:13px;white-space:nowrap;flex:none}
-.m-simple .transport>#dlBtn,.m-simple .transport>.menuwrap{flex:none}
+.m-simple .transport>.menuwrap{flex:none}
+.dlWrap .mi-hint{border-bottom:0;border-top:1px solid var(--line);margin:4px 0 0;padding:10px 12px 6px}
 .m-simple #toolsBtn{padding:10px 12px;gap:6px}
 .m-simple #dlBtn{height:46px}
 .m-simple #dlBtn{width:46px;padding:0}
@@ -272,10 +273,18 @@ select{font:500 15px var(--f-body);color:var(--ink);background:var(--bg);border:
       </div>
       <span class="time" id="time">0:00 / 0:00</span>
       <span class="spacer"></span>
-      <button type="button" id="dlBtn" aria-label="İndir">
-        <svg width="18" height="18" viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M11 4v8.2L7.7 8.9 6.3 10.3 12 16l5.7-5.7-1.4-1.4-3.3 3.3V4h-2zM5 18v2h14v-2H5z"/></svg>
-        <span class="dlTxt">İndir</span>
-      </button>
+      <div class="menuwrap dlWrap">
+        <button type="button" id="dlBtn" aria-label="İndir" aria-haspopup="true" aria-expanded="false" aria-controls="dlMenu">
+          <svg width="18" height="18" viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M11 4v8.2L7.7 8.9 6.3 10.3 12 16l5.7-5.7-1.4-1.4-3.3 3.3V4h-2zM5 18v2h14v-2H5z"/></svg>
+          <span class="dlTxt">İndir</span>
+        </button>
+        <div class="menu" id="dlMenu" role="menu" hidden>
+          <span class="mi-h">Hangi formatta indirilsin?</span>
+          <button type="button" class="mi" role="menuitem" data-fmt="mp3"><span class="mi-t">MP3</span><span class="mi-d" id="szMp3">Küçük dosya, her yerde çalar</span></button>
+          <button type="button" class="mi" role="menuitem" data-fmt="wav"><span class="mi-t">WAV</span><span class="mi-d" id="szWav">En yüksek kalite, büyük dosya</span></button>
+          <p class="mi-hint dlZipNote" hidden>Claude içinde dosya .zip olarak iner. Zip'i açınca ses dosyası çıkar.</p>
+        </div>
+      </div>
       <div class="menuwrap" data-simple>
         <button type="button" id="toolsBtn" aria-haspopup="true" aria-expanded="false" aria-controls="toolsMenu">
           <svg width="16" height="16" viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M3 17v2h6v-2H3zM3 5v2h10V5H3zm10 16v-2h8v-2h-8v-2h-2v6h2zM7 9v2H3v2h4v2h2V9H7zm14 4v-2H11v2h10zm-6-4h2V7h4V5h-4V3h-2v6z"/></svg>
@@ -513,7 +522,9 @@ function updateMain(){
 }
 function closeMenus(){ $$('.menuwrap').forEach(w=>{ w.querySelector('.menu').hidden=true; w.querySelector('[aria-haspopup]').setAttribute('aria-expanded','false'); }); }
 $$('.menuwrap').forEach(w=>{ const b=w.querySelector('[aria-haspopup]'), m=w.querySelector('.menu');
-  b.addEventListener('click',()=>{ const open=m.hidden; closeMenus(); if(open){ if(m.id==='toolsMenu') updTools(); m.hidden=false; b.setAttribute('aria-expanded','true'); } }); });
+  b.addEventListener('click',()=>{ const open=m.hidden; closeMenus(); if(open){ if(m.id==='toolsMenu') updTools(); if(m.id==='dlMenu') updDl();
+    m.hidden=false; b.setAttribute('aria-expanded','true'); m.style.transform='';
+    const r=m.getBoundingClientRect(), vw=document.documentElement.clientWidth; let dx=0; if(r.left<8) dx=8-r.left; else if(r.right>vw-8) dx=vw-8-r.right; if(dx) m.style.transform='translateX('+dx+'px)'; } }); });
 document.addEventListener('pointerdown',e=>{ if(!e.target.closest('.menuwrap')) closeMenus(); });
 document.addEventListener('keydown',e=>{ if(e.key==='Escape') closeMenus(); });
 $$('[data-task]').forEach(b=>b.addEventListener('click',()=>{ const t=b.dataset.task; closeMenus(); setTask(t);
@@ -588,6 +599,12 @@ async function analyze(x, token){
   const cm=cents.slice();
   for (let f=0;f<nF;f++){ if(!voiced[f]) continue; const w=[]; for(let k=-2;k<=2;k++){ const g=f+k; if(g>=0&&g<nF&&voiced[g]) w.push(cents[g]); } w.sort((p,q)=>p-q); cm[f]=w[w.length>>1]; }
   for (let f=0;f<nF;){ if(!voiced[f]){f++;continue;} let g=f; while(g<nF&&voiced[g]) g++; if(g-f<5) for(let k=f;k<g;k++) voiced[k]=0; f=g; }
+  // Catch the quiet first and last moments of each note so they get corrected too
+  const okF=g=>f0[g]>65&&f0[g]<1000&&rms[g]>maxR*0.012, cOf=g=>6900+1200*Math.log2(f0[g]/440);
+  for (let f=1;f<nF;f++) if(voiced[f]&&!voiced[f-1]){ let g=f-1, ref=cm[f];
+    while(g>=0&&!voiced[g]&&okF(g)){ const cg=cOf(g); if(Math.abs(cg-ref)>400) break; voiced[g]=1; cm[g]=cg; ref=cg; g--; } }
+  for (let f=nF-2;f>=0;f--) if(voiced[f]&&!voiced[f+1]){ let g=f+1, ref=cm[f];
+    while(g<nF&&!voiced[g]&&okF(g)){ const cg=cOf(g); if(Math.abs(cg-ref)>400) break; voiced[g]=1; cm[g]=cg; ref=cg; g++; } }
   const per=new Float32Array(nF);
   for (let f=0;f<nF;f++) per[f]=voiced[f]?SR/(440*Math.pow(2,(cm[f]-6900)/1200)):SR*0.01;
   return {nF,cents:cm,voiced,rms,per};
@@ -616,11 +633,18 @@ function computeTrack(){
   const {cents,voiced,nF}=S.an, {abs,nearest}=scaleFns(), hs=harmonySteps();
   const alpha=P.speed<=0?1:1-Math.exp(-(H/DSR)/(P.speed/1000)), amt=P.amount/100;
   const ratio=new Float32Array(nF).fill(1), hr=new Float32Array(nF).fill(1), out=new Float32Array(nF).fill(NaN), harm=new Float32Array(nF).fill(NaN);
-  let cs=0, prev=null, devB=0, devA=0, n=0;
+  let cs=0, prev=null, devB=0, devA=0, n=0, runStart=-1, settle=null;
   for (let f=0;f<nF;f++){
-    if(!voiced[f]){ prev=null; cs=0; continue; }
+    if(!voiced[f]){ prev=null; cs=0; runStart=-1; continue; }
+    if (runStart<0){ // new note: aim the first ~70 ms at the note the voice settles on, not where it slides in from
+      runStart=f; let e=f; while(e<nF&&voiced[e]) e++;
+      const w=[]; for(let k=f+12;k<Math.min(e,f+30);k++) w.push(cents[k]);
+      if (w.length<4){ w.length=0; for(let k=f+Math.floor((e-f)/2);k<e;k++) w.push(cents[k]); }
+      settle = w.length>=3 ? nearest(w.sort((p,q)=>p-q)[w.length>>1]) : null;
+    }
     const det=cents[f]; let idx=nearest(det);
-    if (prev!==null&&idx!==prev&&Math.abs(det-abs(prev))<Math.abs(det-abs(idx))+25) idx=prev;
+    if (settle!==null&&f-runStart<16&&det<=abs(settle)+60&&abs(settle)-det<320) idx=settle;
+    else if (prev!==null&&idx!==prev&&Math.abs(det-abs(prev))<Math.abs(det-abs(idx))+25) idx=prev;
     prev=idx; const tgt=abs(idx), corr=tgt-det; cs+=alpha*(corr-cs);
     const o=det+amt*cs; out[f]=o; ratio[f]=Math.pow(2,(o-det)/1200);
     devB+=Math.abs(corr); devA+=Math.abs(tgt-o); n++;
@@ -682,7 +706,7 @@ async function renderAudio(token){
     const b=ctx.createBuffer(2,S.mus[0].length,SR); b.copyToChannel(S.mus[0],0); b.copyToChannel(S.mus[1],1);
     const src=ctx.createBufferSource(); src.buffer=b; const g=ctx.createGain(); g.gain.value=mv; src.connect(g); g.connect(master); src.start(musStart());
   }
-  const out=await ctx.startRendering(); normalize(out);
+  let out=await ctx.startRendering(); normalize(out); out=trimTail(out);
   // plain mix (no correction, no effects) for A/B
   const on=Math.ceil(T*SR), orig=new AudioBuffer({length:Math.max(1,on),sampleRate:SR,numberOfChannels:2});
   const oL=orig.getChannelData(0), oR=orig.getChannelData(1);
@@ -690,6 +714,14 @@ async function renderAudio(token){
   if (S.mus&&S.mus[0].length){ const s=Math.round(musStart()*SR), a=S.mus[0], b2=S.mus[1]; for(let i=0;i<a.length&&s+i<on;i++){ oL[s+i]+=a[i]*mv; oR[s+i]+=b2[i]*mv; } }
   normalize(orig);
   return {out,orig};
+}
+function trimTail(buf){ // cut the near-silent end left by reverb/echo, with a short fade
+  const n=buf.length, chs=[]; for(let c=0;c<buf.numberOfChannels;c++) chs.push(buf.getChannelData(c));
+  let last=n-1; const thr=0.003; scan: for(;last>0;last--){ for(const a of chs) if(Math.abs(a[last])>thr) break scan; }
+  const keep=Math.min(n,last+Math.round(SR*0.15)); if (keep>=n-SR*0.05) return buf;
+  const nb=new AudioBuffer({length:Math.max(1,keep),sampleRate:SR,numberOfChannels:chs.length}), fade=Math.min(keep,Math.round(SR*0.08));
+  chs.forEach((a,c)=>{ const d=a.slice(0,keep); for(let i=0;i<fade;i++) d[keep-1-i]*=i/fade; nb.copyToChannel(d,c); });
+  return nb;
 }
 function scheduleRender(){
   S.track=computeTrack(); updateReadout();
@@ -926,12 +958,30 @@ function zip(name,data){
   return new Blob([lh,nm,data,cd,nm,end]);
 }
 function slug(s){ return (s||'').toLowerCase().replace(/ç/g,'c').replace(/ğ/g,'g').replace(/ı/g,'i').replace(/ö/g,'o').replace(/ş/g,'s').replace(/ü/g,'u').replace(/[^a-z0-9]+/g,'-').replace(/^-|-$/g,'')||'kayit'; }
-$('dlBtn').addEventListener('click',async()=>{
-  if(!S.out) return; const base='lovenyo-'+slug(S.vocName||S.musName), data=wav(S.out);
+function mb(bytes){ const v=bytes/1048576; return String(v<10?v.toFixed(1):Math.round(v)).replace('.',',')+' MB'; }
+function updDl(){ if(!S.out) return; const sec=S.out.length/SR;
+  $('szWav').textContent='En yüksek kalite · yaklaşık '+mb(44+S.out.length*4);
+  $('szMp3').textContent='Küçük dosya, her yerde çalar · yaklaşık '+mb(sec*192000/8);
+  document.querySelector('.dlZipNote').hidden=!(dl&&!window.LovenyoApp); }
+let lameP=null;
+function loadLame(){ if(window.lamejs) return Promise.resolve(); if(lameP) return lameP;
+  lameP=new Promise((res,rej)=>{ const sc=document.createElement('script'); const t=setTimeout(()=>{ rej('timeout'); },20000);
+    sc.src='https://cdnjs.cloudflare.com/ajax/libs/lamejs/1.2.1/lame.min.js'; sc.onload=()=>{ clearTimeout(t); window.lamejs?res():rej('missing'); }; sc.onerror=()=>{ clearTimeout(t); rej('load'); }; document.head.appendChild(sc); })
+    .catch(e=>{ lameP=null; throw e; });
+  return lameP; }
+async function mp3(buf,onP){
+  const chs=Math.min(2,buf.numberOfChannels), L=buf.getChannelData(0), R=chs>1?buf.getChannelData(1):L, n=buf.length;
+  const enc=new lamejs.Mp3Encoder(2,SR,192), B=1152, parts=[]; const toI=(a,s,e)=>{ const o=new Int16Array(e-s); for(let i=s;i<e;i++){ const v=Math.max(-1,Math.min(1,a[i])); o[i-s]=v<0?v*0x8000:v*0x7FFF; } return o; };
+  for (let i=0,k=0;i<n;i+=B,k++){ const e=Math.min(n,i+B); const b=enc.encodeBuffer(toI(L,i,e),toI(R,i,e)); if(b.length) parts.push(new Uint8Array(b));
+    if(k%400===0){ onP&&onP(Math.round(i/n*100)); await new Promise(r=>setTimeout(r,0)); } }
+  const f=enc.flush(); if(f.length) parts.push(new Uint8Array(f));
+  let tot=0; parts.forEach(p=>tot+=p.length); const all=new Uint8Array(tot); let o=0; parts.forEach(p=>{ all.set(p,o); o+=p.length; }); return all; }
+async function saveFile(base,ext,data){
+  const MIME={wav:'audio/wav',mp3:'audio/mpeg'};
   if (window.LovenyoApp){
     setStatus('Kaydediliyor…'); await new Promise(r=>setTimeout(r,30));
     try{
-      const name=base+'-'+Date.now().toString(36)+'.wav';
+      const name=base+'-'+Date.now().toString(36)+'.'+ext;
       let r=LovenyoApp.begin(name); if(r!=='ok') throw r;
       const CH=3*65536;
       for (let i=0;i<data.length;i+=CH){
@@ -944,10 +994,18 @@ $('dlBtn').addEventListener('click',async()=>{
     }catch(err){ setStatus('Kaydedilemedi. Telefonda yer olduğundan emin olup tekrar dene.'); }
     return;
   }
-  if (dl){ try{ await dl.save({filename:base+'.zip',data:zip(base+'.wav',data)}); setStatus('İndirildi: '+base+'.zip'); }catch(e){ if(!(e&&e.code==='declined')) setStatus('İndirme şu an yapılamadı.'); } return; }
-  const a=document.createElement('a'); a.href=URL.createObjectURL(new Blob([data],{type:'audio/wav'})); a.download=base+'.wav'; document.body.appendChild(a); a.click(); a.remove();
-  setStatus('İndirildi: '+base+'.wav');
-});
+  if (dl){ try{ await dl.save({filename:base+'.zip',data:zip(base+'.'+ext,data)}); setStatus('İndirildi: '+base+'.zip'); }catch(e){ if(!(e&&e.code==='declined')) setStatus('İndirme şu an yapılamadı.'); } return; }
+  const a=document.createElement('a'); a.href=URL.createObjectURL(new Blob([data],{type:MIME[ext]})); a.download=base+'.'+ext; document.body.appendChild(a); a.click(); a.remove();
+  setStatus('İndirildi: '+base+'.'+ext);
+}
+$$('[data-fmt]').forEach(b=>b.addEventListener('click',async()=>{ closeMenus(); if(!S.out) return;
+  const fmt=b.dataset.fmt, base='lovenyo-'+slug(S.vocName||S.musName); let data;
+  if (fmt==='wav') data=wav(S.out);
+  else { setStatus('MP3 hazırlanıyor…');
+    try{ await loadLame(); }catch(e){ setStatus("MP3 için internet bağlantısı gerekiyor. İnternete bağlanıp tekrar dene ya da WAV'ı seç."); return; }
+    try{ data=await mp3(S.out,p=>setStatus('MP3 hazırlanıyor… %'+p)); }catch(e){ setStatus("MP3 oluşturulamadı. WAV'ı seçebilirsin."); return; } }
+  await saveFile(base,fmt,data);
+}));
 
 /* ---------- drawing ---------- */
 const cv=$('cv'), g=cv.getContext('2d'), ed=$('ed'), ge=ed.getContext('2d');

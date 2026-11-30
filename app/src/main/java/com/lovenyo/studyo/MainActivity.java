@@ -162,7 +162,7 @@ public class MainActivity extends Activity {
                 if (Build.VERSION.SDK_INT >= 29) {
                     ContentValues cv = new ContentValues();
                     cv.put(MediaStore.MediaColumns.DISPLAY_NAME, name);
-                    cv.put(MediaStore.MediaColumns.MIME_TYPE, "audio/wav");
+                    cv.put(MediaStore.MediaColumns.MIME_TYPE, name.toLowerCase().endsWith(".mp3") ? "audio/mpeg" : "audio/wav");
                     cv.put(MediaStore.MediaColumns.RELATIVE_PATH, Environment.DIRECTORY_DOWNLOADS + "/Lovenyo");
                     Uri uri = getContentResolver().insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI, cv);
                     out = getContentResolver().openOutputStream(uri);
