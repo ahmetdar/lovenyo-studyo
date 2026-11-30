@@ -449,7 +449,7 @@ select{font:500 15px var(--f-body);color:var(--ink);background:var(--bg);border:
 
 <script>
 (() => {
-const SR = 44100, DSF = 4, DSR = SR / DSF, W = 512, H = 128, MAXS = SR*180;
+const SR = 44100, DSF = 4, DSR = SR / DSF, W = 256, H = 64, MAXS = SR*180;
 const NOTES = ['Do','Do♯','Re','Re♯','Mi','Fa','Fa♯','Sol','Sol♯','La','La♯','Si'];
 const SCALES = {
   major:{n:'Majör',c:[0,200,400,500,700,900,1100]},
@@ -598,9 +598,9 @@ async function analyze(x, token){
   for (let f=0;f<nF;f++) if(f0[f]>65&&f0[f]<1000&&rms[f]>maxR*0.035){ voiced[f]=1; cents[f]=6900+1200*Math.log2(f0[f]/440); }
   const cm=cents.slice();
   for (let f=0;f<nF;f++){ if(!voiced[f]) continue; const w=[]; for(let k=-2;k<=2;k++){ const g=f+k; if(g>=0&&g<nF&&voiced[g]) w.push(cents[g]); } w.sort((p,q)=>p-q); cm[f]=w[w.length>>1]; }
-  for (let f=0;f<nF;){ if(!voiced[f]){f++;continue;} let g=f; while(g<nF&&voiced[g]) g++; if(g-f<5) for(let k=f;k<g;k++) voiced[k]=0; f=g; }
+  for (let f=0;f<nF;){ if(!voiced[f]){f++;continue;} let g=f; while(g<nF&&voiced[g]) g++; if(g-f<10) for(let k=f;k<g;k++) voiced[k]=0; f=g; }
   // Catch the quiet first and last moments of each note so they get corrected too
-  const okF=g=>f0[g]>65&&f0[g]<1000&&rms[g]>maxR*0.012, cOf=g=>6900+1200*Math.log2(f0[g]/440);
+  const okF=g=>f0[g]>65&&f0[g]<1000&&rms[g]>maxR*0.008, cOf=g=>6900+1200*Math.log2(f0[g]/440);
   for (let f=1;f<nF;f++) if(voiced[f]&&!voiced[f-1]){ let g=f-1, ref=cm[f];
     while(g>=0&&!voiced[g]&&okF(g)){ const cg=cOf(g); if(Math.abs(cg-ref)>400) break; voiced[g]=1; cm[g]=cg; ref=cg; g--; } }
   for (let f=nF-2;f>=0;f--) if(voiced[f]&&!voiced[f+1]){ let g=f+1, ref=cm[f];
@@ -638,12 +638,12 @@ function computeTrack(){
     if(!voiced[f]){ prev=null; cs=0; runStart=-1; continue; }
     if (runStart<0){ // new note: aim the first ~70 ms at the note the voice settles on, not where it slides in from
       runStart=f; let e=f; while(e<nF&&voiced[e]) e++;
-      const w=[]; for(let k=f+12;k<Math.min(e,f+30);k++) w.push(cents[k]);
-      if (w.length<4){ w.length=0; for(let k=f+Math.floor((e-f)/2);k<e;k++) w.push(cents[k]); }
+      const w=[]; for(let k=f+24;k<Math.min(e,f+60);k++) w.push(cents[k]);
+      if (w.length<8){ w.length=0; for(let k=f+Math.floor((e-f)/2);k<e;k++) w.push(cents[k]); }
       settle = w.length>=3 ? nearest(w.sort((p,q)=>p-q)[w.length>>1]) : null;
     }
     const det=cents[f]; let idx=nearest(det);
-    if (settle!==null&&f-runStart<16&&det<=abs(settle)+60&&abs(settle)-det<320) idx=settle;
+    if (settle!==null&&f-runStart<32&&det<=abs(settle)+60&&abs(settle)-det<320) idx=settle;
     else if (prev!==null&&idx!==prev&&Math.abs(det-abs(prev))<Math.abs(det-abs(idx))+25) idx=prev;
     prev=idx; const tgt=abs(idx), corr=tgt-det; cs+=alpha*(corr-cs);
     const o=det+amt*cs; out[f]=o; ratio[f]=Math.pow(2,(o-det)/1200);
